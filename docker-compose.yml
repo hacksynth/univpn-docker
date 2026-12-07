@@ -1,0 +1,34 @@
+services:
+  univpn:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        UNIVPN_URL: ${UNIVPN_URL:-https://download.leagsoft.com/download/UniVPN/linux/univpn-linux-64-10781.21.0.0831.zip}
+    image: univpn-cli:latest
+    container_name: univpn-cli
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    env_file:
+      - .env
+    ports:
+      - "${SOCKS5_BIND:-127.0.0.1:1080}:${SOCKS5_PORT:-1080}"
+      - "${HTTP_BIND:-127.0.0.1:8888}:${HTTP_PORT:-8888}"
+    volumes:
+      # Persist UniVPN configs and logs
+      - ./data:/root/UniVPN
+      # Optional: mount client certificates (.p12 / .pfx / SM2)
+      - ./certs:/usr/local/UniVPN/certificate:ro
+    networks:
+      - univpn_net
+
+networks:
+  univpn_net:
+    driver: bridge
+    ipam:
+      config:
+        # Use a dedicated subnet to avoid overlapping with corporate intranet routes
+        - subnet: ${DOCKER_SUBNET:-172.30.250.0/24}

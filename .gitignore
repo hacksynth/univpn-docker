@@ -1,0 +1,17 @@
+# Environment secrets
+.env
+
+# Official UniVPN installers (auto-downloaded during docker build)
+univpn-linux-*.zip
+univpn-linux-*.run
+univpn-linux-*.run.cms
+univpn-linux-*.run.crl
+
+# Runtime data, certificates, and logs
+data/
+certs/
+*.log
+
+# OS / Editor files
+.DS_Store
+Thumbs.db

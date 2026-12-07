@@ -1,0 +1,236 @@
+#!/usr/bin/expect -f
+# Automated Expect driver for UniVPNCS interactive CLI
+
+set timeout 60
+match_max 100000
+
+proc getenv_or {name default} {
+    if {[info exists ::env($name)] && $::env($name) ne ""} {
+        return $::env($name)
+    }
+    return $default
+}
+
+set vpn_name        [getenv_or VPN_NAME "docker_vpn"]
+set vpn_server      [getenv_or VPN_SERVER ""]
+set vpn_port        [getenv_or VPN_PORT "443"]
+set vpn_tunnel_mode [getenv_or VPN_TUNNEL_MODE "3"]
+set vpn_user        [getenv_or VPN_USER ""]
+set vpn_pass        [getenv_or VPN_PASS ""]
+set cert_enable     [getenv_or VPN_CERT_ENABLE "0"]
+set cert_index      [getenv_or VPN_CERT_INDEX "1"]
+set cert_pass       [getenv_or VPN_CERT_PASS ""]
+set gmssl_enable    [getenv_or VPN_GMSSL_ENABLE "0"]
+set gmssl_sign      [getenv_or VPN_GMSSL_SIGN_CERT ""]
+set gmssl_enc       [getenv_or VPN_GMSSL_ENC_CERT ""]
+set profile_index   [getenv_or VPN_PROFILE_INDEX "3"]
+
+set disconnecting 0
+
+trap {
+    if {$disconnecting == 0} {
+        set disconnecting 1
+        send_user "\n\[univpn\] Signal received, disconnecting cleanly...\n"
+        catch { send -- "q\r" }
+        sleep 2
+        catch { close }
+        catch { wait }
+    }
+    exit 0
+} {SIGINT SIGTERM}
+
+spawn /usr/local/UniVPN/serviceclient/UniVPNCS
+
+expect {
+    "Client has been running" {
+        send_user "\n\[univpn\] ERROR: Another UniVPNCS instance or stale lock detected.\n"
+        exit 1
+    }
+    "<Connection Name List>" {
+        # Wait for the closing menu divider so UniVPNCS is ready for stdin
+        expect "-------------------------------------------------"
+    }
+    timeout {
+        send_user "\n\[univpn\] ERROR: Timed out waiting for UniVPNCS main menu.\n"
+        exit 1
+    }
+    eof {
+        send_user "\n\[univpn\] ERROR: UniVPNCS exited unexpectedly at startup.\n"
+        exit 1
+    }
+}
+
+# Create fresh SSL VPN profile if VPN_SERVER is provided
+if {$vpn_server ne ""} {
+    send -- "1\r"
+    expect {
+        "3:Cancel" {}
+        timeout { send_user "\n\[univpn\] ERROR: Timed out waiting for connection type menu.\n"; exit 1 }
+    }
+
+    send -- "1\r"
+    expect {
+        "9:Cancel" {
+            expect "-------------------------------------------------"
+        }
+        timeout { send_user "\n\[univpn\] ERROR: Timed out waiting for SSL configuration menu.\n"; exit 1 }
+    }
+
+    # 1: Connection Name
+    send -- "1\r"
+    expect "Please Input Connection Name"
+    send -- "${vpn_name}\r"
+    expect "9:Cancel"
+    expect "-------------------------------------------------"
+
+    # 3: Gateway Address
+    send -- "3\r"
+    expect "Please Input Gateway Address"
+    send -- "${vpn_server}\r"
+    expect "9:Cancel"
+    expect "-------------------------------------------------"
+
+    # 4: Port
+    send -- "4\r"
+    expect "Please Input Port"
+    send -- "${vpn_port}\r"
+    expect "9:Cancel"
+    expect "-------------------------------------------------"
+
+    # 5: Tunnel Mode (1=Reliable/TCP, 2=Quick/UDP, 3=Auto-sensing)
+    if {$vpn_tunnel_mode eq "1" || $vpn_tunnel_mode eq "2" || $vpn_tunnel_mode eq "3"} {
+        send -- "5\r"
+        expect "3:Auto-sensing"
+        send -- "${vpn_tunnel_mode}\r"
+        expect "9:Cancel"
+        expect "-------------------------------------------------"
+    }
+
+    # 6: Optional Certificate Authentication
+    if {$cert_enable eq "1"} {
+        send -- "6\r"
+        expect "2:Disable"
+        send -- "1\r"
+        expect "9:Cancel"
+        expect "-------------------------------------------------"
+    }
+
+    # 7: Optional GmSSL (SM2)
+    if {$gmssl_enable eq "1"} {
+        send -- "7\r"
+        expect "3:Go back to the previous level"
+        send -- "1\r"
+        expect "Please enter the full path of the SM2 signing certificate"
+        send -- "${gmssl_sign}\r"
+        expect "Please enter the full path of the SM2 encrypting certificate"
+        send -- "${gmssl_enc}\r"
+        expect "9:Cancel"
+        expect "-------------------------------------------------"
+    }
+
+    # 8: Save profile -> returns to main menu
+    send -- "8\r"
+    expect {
+        "<Connection Name List>" {
+            expect "-------------------------------------------------"
+        }
+        "Warning:" {
+            send_user "\n\[univpn\] ERROR: Invalid SSL profile parameters.\n"
+            exit 1
+        }
+        timeout {
+            send_user "\n\[univpn\] ERROR: Timed out saving SSL profile.\n"
+            exit 1
+        }
+    }
+}
+
+# Select profile (default index 3 = first saved connection)
+send -- "${profile_index}\r"
+expect {
+    "4:Cancel" {}
+    "Invalid Input!" {
+        send_user "\n\[univpn\] ERROR: Connection index ${profile_index} not found.\n"
+        exit 1
+    }
+    timeout {
+        send_user "\n\[univpn\] ERROR: Timed out waiting for connection action menu.\n"
+        exit 1
+    }
+}
+
+# Start connection
+send -- "1\r"
+
+set connected 0
+expect {
+    "Select a certificate" {
+        send -- "${cert_index}\r"
+        exp_continue
+    }
+    "Please Input Password :" {
+        log_user 0
+        send -- "${cert_pass}\r"
+        log_user 1
+        send_user "\n"
+        exp_continue
+    }
+    "Please input the login user name" {
+        if {$vpn_user eq ""} {
+            send_user "\n\[univpn\] ERROR: VPN_USER is required for authentication.\n"
+            exit 1
+        }
+        send -- "${vpn_user}\r"
+        exp_continue
+    }
+    "Please input the login user password" {
+        if {$vpn_pass eq ""} {
+            send_user "\n\[univpn\] ERROR: VPN_PASS is required for authentication.\n"
+            exit 1
+        }
+        log_user 0
+        send -- "${vpn_pass}\r"
+        log_user 1
+        send_user "\n"
+        exp_continue
+    }
+    "Connect Success,Enjoy!(^_^)" {
+        set connected 1
+        send_user "\n\[univpn\] VPN connected successfully.\n"
+    }
+    "Negotiation succeeded,Enjoy!(^_^)" {
+        set connected 1
+        send_user "\n\[univpn\] L2TP/IPSec VPN connected successfully.\n"
+    }
+    -re "(Authentication failed|Login error!|Connect error!|ssl connect failed|The user name is invalid|The account is locked|The dynamic token code is required|Terminal ID authentication requires the UI|Password Error!|No certificate found!|Host check failed|Failed to enable network extension|Failed to establish the UDP tunnel|Your password has expired)" {
+        send_user "\n\[univpn\] ERROR: Connection failed: $expect_out(0,string)\n"
+        exit 1
+    }
+    timeout {
+        send_user "\n\[univpn\] ERROR: Timed out during VPN login/negotiation.\n"
+        exit 1
+    }
+    eof {
+        send_user "\n\[univpn\] ERROR: UniVPNCS exited during login.\n"
+        exit 1
+    }
+}
+
+if {$connected == 0} {
+    exit 1
+}
+
+# Stay attached until disconnected or signalled
+set timeout -1
+expect {
+    -re "(You have been logged out|The connection has been torn down|The vNIC is abnormal|Link error!|DHCP lease renewal failed)" {
+        send_user "\n\[univpn\] WARNING: Disconnected ($expect_out(0,string)).\n"
+        catch { send -- "q\r" }
+        sleep 1
+        exit 2
+    }
+    eof {
+        send_user "\n\[univpn\] WARNING: UniVPNCS process exited.\n"
+        exit 2
+    }
+}
