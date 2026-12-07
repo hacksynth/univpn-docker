@@ -45,6 +45,28 @@ if [ ! -c /dev/net/tun ]; then
     exit 1
 fi
 
+# 1.5 Configure Policy-Based Routing (PBR) so inbound proxy replies always exit via the container's
+# primary interface even if the VPN pushes overlapping LAN routes (e.g. 192.168.1.0/24 or 0.0.0.0/0)
+setup_pbr() {
+    local eth_if eth_ip eth_gw eth_net
+    eth_if=$(ip -4 route show default | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
+    eth_gw=$(ip -4 route show default | awk '{for(i=1;i<=NF;i++) if($i=="via") {print $(i+1); exit}}')
+    [ -n "$eth_if" ] && [ -n "$eth_gw" ] || return 0
+
+    eth_ip=$(ip -4 -o addr show dev "$eth_if" | awk '{print $4}' | cut -d/ -f1 | head -n 1)
+    eth_net=$(ip -4 route show dev "$eth_if" proto kernel scope link | awk '{print $1}' | head -n 1)
+    [ -n "$eth_ip" ] || return 0
+
+    if [ -n "$eth_net" ]; then
+        ip route replace "$eth_net" dev "$eth_if" scope link src "$eth_ip" table 100
+    fi
+    ip route replace default via "$eth_gw" dev "$eth_if" table 100
+    ip rule del from "${eth_ip}/32" lookup 100 2>/dev/null || true
+    ip rule add from "${eth_ip}/32" lookup 100 priority 100
+    log "Configured PBR: from ${eth_ip}/32 -> table 100 (via ${eth_gw} dev ${eth_if})"
+}
+setup_pbr
+
 # 2. Clean stale locks/processes from any prior crash
 cleanup_vpn_state
 
