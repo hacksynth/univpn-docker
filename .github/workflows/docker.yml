@@ -75,9 +75,11 @@ jobs:
             bash -n /usr/local/bin/entrypoint.sh
             bash -n /usr/local/bin/healthcheck.sh
             expect -c "if {![info complete [read [open /usr/local/bin/connect.exp]]]} { exit 1 }"
-            # Verify expect matches menu dividers without Tcl/Expect runtime errors
-            OUT=$(VPN_SERVER="" VPN_PROFILE_INDEX=2 timeout 10 /usr/local/bin/connect.exp 2>&1 || true)
+            # End-to-end smoke test of expect menu creation + connect flow against closed loopback port
+            OUT=$(VPN_SERVER=127.0.0.1 VPN_PORT=443 VPN_USER=ci VPN_PASS=ci timeout 15 /usr/local/bin/connect.exp 2>&1 || true)
             echo "$OUT"
+            echo "$OUT" | grep -q "3:docker_vpn"
+            echo "$OUT" | grep -q "Connection failed:"
             ! echo "$OUT" | grep -qE "(bad flag|invalid command name|while executing|syntax error)"
           '
 

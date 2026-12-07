@@ -157,6 +157,10 @@ expect {
         send_user "\n\[univpn\] ERROR: Timed out waiting for connection action menu.\n"
         exit 1
     }
+    eof {
+        send_user "\n\[univpn\] ERROR: UniVPNCS exited after selecting connection index ${profile_index}.\n"
+        exit 1
+    }
 }
 
 # Start connection
