@@ -63,6 +63,10 @@ setup_pbr() {
     ip route replace default via "$eth_gw" dev "$eth_if" table 100
     ip rule del from "${eth_ip}/32" lookup 100 2>/dev/null || true
     ip rule add from "${eth_ip}/32" lookup 100 priority 100
+    # Disable strict reverse-path filtering so LAN SYN packets aren't dropped when VPN pushes overlapping subnets
+    for rp in /proc/sys/net/ipv4/conf/all/rp_filter "/proc/sys/net/ipv4/conf/${eth_if}/rp_filter"; do
+        [ -w "$rp" ] && echo 0 > "$rp" 2>/dev/null || true
+    done
     log "Configured PBR: from ${eth_ip}/32 -> table 100 (via ${eth_gw} dev ${eth_if})"
 }
 setup_pbr
@@ -145,6 +149,11 @@ while true; do
 
     if [ "$STOPPING" -eq 1 ]; then
         break
+    fi
+
+    if [ "$RC" -eq 3 ]; then
+        log "Fatal authentication/policy error (code 3); stopping auto-reconnect to prevent account lockout."
+        exit 3
     fi
 
     if [ "$AUTO_RECONNECT" != "1" ]; then

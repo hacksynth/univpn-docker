@@ -206,17 +206,21 @@ expect {
         set connected 1
         send_user "\n\[univpn\] L2TP/IPSec VPN connected successfully.\n"
     }
-    -re "(Authentication failed|Login error!|Connect error!|ssl connect failed|The user name is invalid|The account is locked|The dynamic token code is required|Terminal ID authentication requires the UI|Password Error!|No certificate found!|Host check failed|Failed to enable network extension|Failed to establish the UDP tunnel|Your password has expired)" {
+    -re "(Authentication failed|The user name is invalid|The account is locked|The dynamic token code is required|Terminal ID authentication requires the UI|Password Error!|No certificate found!|Host check failed|Your password has expired|You are using the initial password)" {
+        send_user "\n\[univpn\] FATAL AUTH ERROR (will not auto-retry): $expect_out(0,string)\n"
+        exit 3
+    }
+    -re "(Login error!|Connect error!|ssl connect failed|Failed to enable network extension|Failed to establish the UDP tunnel)" {
         send_user "\n\[univpn\] ERROR: Connection failed: $expect_out(0,string)\n"
-        exit 1
+        exit 2
     }
     timeout {
         send_user "\n\[univpn\] ERROR: Timed out during VPN login/negotiation.\n"
-        exit 1
+        exit 2
     }
     eof {
         send_user "\n\[univpn\] ERROR: UniVPNCS exited during login.\n"
-        exit 1
+        exit 2
     }
 }
 

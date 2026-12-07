@@ -12,6 +12,8 @@ data/
 certs/
 *.log
 
-# OS / Editor files
+# OS / Editor / Python cache files
 .DS_Store
 Thumbs.db
+__pycache__/
+*.pyc
