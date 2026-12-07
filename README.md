@@ -40,10 +40,15 @@ cp .env.example .env
 # 编辑 .env，填写 VPN_SERVER、VPN_PORT、VPN_USER、VPN_PASS
 ```
 
-### 2. 构建并启动
+### 2. 拉取镜像并启动（或本地构建）
 
 ```bash
-docker compose up -d --build
+# 直接使用 GitHub Actions 构建好的镜像
+docker compose pull
+docker compose up -d
+
+# 或在本地自行构建
+# docker compose up -d --build
 ```
 
 ### 3. 查看连接日志与健康状态
@@ -113,6 +118,14 @@ VPN_GMSSL_ENABLE=1
 VPN_GMSSL_SIGN_CERT=/usr/local/UniVPN/certificate/sign.cer
 VPN_GMSSL_ENC_CERT=/usr/local/UniVPN/certificate/enc.cer
 ```
+
+---
+
+## GitHub Actions 自动构建
+
+仓库已配置 [.github/workflows/docker.yml](.github/workflows/docker.yml)：
+- 推送到 `main` 分支或打 `v*` 标签时，自动在 `ubuntu-latest` 上构建 `linux/amd64` 镜像、执行二进制与脚本冒烟测试，并发布到 GitHub Container Registry：`ghcr.io/hacksynth/univpn-docker:latest`。
+- 支持在 GitHub Actions 页面通过 `workflow_dispatch` 手动触发，并可自定义 `univpn_url` 参数以构建其他版本的官方安装包。
 
 ---
 

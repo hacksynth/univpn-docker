@@ -5,7 +5,7 @@ services:
       dockerfile: Dockerfile
       args:
         UNIVPN_URL: ${UNIVPN_URL:-https://download.leagsoft.com/download/UniVPN/linux/univpn-linux-64-10781.21.0.0831.zip}
-    image: univpn-cli:latest
+    image: ghcr.io/hacksynth/univpn-docker:latest
     container_name: univpn-cli
     restart: unless-stopped
     cap_add:

@@ -1,0 +1,92 @@
+name: Build and Publish UniVPN Docker Image
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      univpn_url:
+        description: "Override UniVPN Linux x64 zip download URL"
+        required: false
+        default: "https://download.leagsoft.com/download/UniVPN/linux/univpn-linux-64-10781.21.0.0831.zip"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  docker:
+    name: Build, Test, and Push (amd64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+
+      - name: Build image locally for smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: univpn-cli:ci-test
+          build-args: |
+            UNIVPN_URL=${{ inputs.univpn_url || 'https://download.leagsoft.com/download/UniVPN/linux/univpn-linux-64-10781.21.0.0831.zip' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test image binaries and scripts
+        run: |
+          docker run --rm --entrypoint bash univpn-cli:ci-test -euxo pipefail -c '
+            test -x /usr/local/UniVPN/serviceclient/UniVPNCS
+            test -f /lib/libgmcrypto.so
+            test -f /usr/local/UniVPN/sysconfig.ini
+            ! ldd /usr/local/UniVPN/serviceclient/UniVPNCS | grep -q "not found"
+            ! ldd /usr/local/UniVPN/serviceclient/libgmssl.so | grep -q "not found"
+            command -v microsocks tinyproxy expect route ip ps killall sudo curl
+            bash -n /usr/local/bin/entrypoint.sh
+            bash -n /usr/local/bin/healthcheck.sh
+            expect -c "if {![info complete [read [open /usr/local/bin/connect.exp]]]} { exit 1 }"
+          '
+
+      - name: Push image to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            UNIVPN_URL=${{ inputs.univpn_url || 'https://download.leagsoft.com/download/UniVPN/linux/univpn-linux-64-10781.21.0.0831.zip' }}
+          cache-from: type=gha
