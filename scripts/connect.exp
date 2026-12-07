@@ -48,7 +48,7 @@ expect {
     }
     "<Connection Name List>" {
         # Wait for the closing menu divider so UniVPNCS is ready for stdin
-        expect "-------------------------------------------------"
+        expect -ex -- "-------------------------------------------------"
     }
     timeout {
         send_user "\n\[univpn\] ERROR: Timed out waiting for UniVPNCS main menu.\n"
@@ -71,7 +71,7 @@ if {$vpn_server ne ""} {
     send -- "1\r"
     expect {
         "9:Cancel" {
-            expect "-------------------------------------------------"
+            expect -ex -- "-------------------------------------------------"
         }
         timeout { send_user "\n\[univpn\] ERROR: Timed out waiting for SSL configuration menu.\n"; exit 1 }
     }
@@ -81,21 +81,21 @@ if {$vpn_server ne ""} {
     expect "Please Input Connection Name"
     send -- "${vpn_name}\r"
     expect "9:Cancel"
-    expect "-------------------------------------------------"
+    expect -ex -- "-------------------------------------------------"
 
     # 3: Gateway Address
     send -- "3\r"
     expect "Please Input Gateway Address"
     send -- "${vpn_server}\r"
     expect "9:Cancel"
-    expect "-------------------------------------------------"
+    expect -ex -- "-------------------------------------------------"
 
     # 4: Port
     send -- "4\r"
     expect "Please Input Port"
     send -- "${vpn_port}\r"
     expect "9:Cancel"
-    expect "-------------------------------------------------"
+    expect -ex -- "-------------------------------------------------"
 
     # 5: Tunnel Mode (1=Reliable/TCP, 2=Quick/UDP, 3=Auto-sensing)
     if {$vpn_tunnel_mode eq "1" || $vpn_tunnel_mode eq "2" || $vpn_tunnel_mode eq "3"} {
@@ -103,7 +103,7 @@ if {$vpn_server ne ""} {
         expect "3:Auto-sensing"
         send -- "${vpn_tunnel_mode}\r"
         expect "9:Cancel"
-        expect "-------------------------------------------------"
+        expect -ex -- "-------------------------------------------------"
     }
 
     # 6: Optional Certificate Authentication
@@ -112,7 +112,7 @@ if {$vpn_server ne ""} {
         expect "2:Disable"
         send -- "1\r"
         expect "9:Cancel"
-        expect "-------------------------------------------------"
+        expect -ex -- "-------------------------------------------------"
     }
 
     # 7: Optional GmSSL (SM2)
@@ -125,14 +125,14 @@ if {$vpn_server ne ""} {
         expect "Please enter the full path of the SM2 encrypting certificate"
         send -- "${gmssl_enc}\r"
         expect "9:Cancel"
-        expect "-------------------------------------------------"
+        expect -ex -- "-------------------------------------------------"
     }
 
     # 8: Save profile -> returns to main menu
     send -- "8\r"
     expect {
         "<Connection Name List>" {
-            expect "-------------------------------------------------"
+            expect -ex -- "-------------------------------------------------"
         }
         "Warning:" {
             send_user "\n\[univpn\] ERROR: Invalid SSL profile parameters.\n"
@@ -194,11 +194,11 @@ expect {
         send_user "\n"
         exp_continue
     }
-    "Connect Success,Enjoy!(^_^)" {
+    -ex "Connect Success,Enjoy!(^_^)" {
         set connected 1
         send_user "\n\[univpn\] VPN connected successfully.\n"
     }
-    "Negotiation succeeded,Enjoy!(^_^)" {
+    -ex "Negotiation succeeded,Enjoy!(^_^)" {
         set connected 1
         send_user "\n\[univpn\] L2TP/IPSec VPN connected successfully.\n"
     }

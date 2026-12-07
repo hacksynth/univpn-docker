@@ -75,6 +75,10 @@ jobs:
             bash -n /usr/local/bin/entrypoint.sh
             bash -n /usr/local/bin/healthcheck.sh
             expect -c "if {![info complete [read [open /usr/local/bin/connect.exp]]]} { exit 1 }"
+            # Verify expect matches menu dividers without flag-parsing errors
+            OUT=$(VPN_SERVER="" VPN_PROFILE_INDEX=2 timeout 10 /usr/local/bin/connect.exp 2>&1 || true)
+            echo "$OUT"
+            ! echo "$OUT" | grep -q "bad flag"
           '
 
       - name: Push image to GHCR
